@@ -1,0 +1,58 @@
+{
+  "bad_request_400": {
+    "success": false,
+    "status_code": 400,
+    "message": "Request validation failed.",
+    "correlation_id": "9f1c2e7a-4b8d-4d6e-9a1b-3c5e7f8a9b0c",
+    "timestamp": "2026-12-16T06:00:02Z",
+    "data": null,
+    "errors": [
+      {
+        "field": "loan.principal_amount",
+        "reason": "Principal amount must be at least 1000000 IDR."
+      }
+    ]
+  },
+  "idempotency_conflict_409": {
+    "success": false,
+    "status_code": 409,
+    "message": "Idempotency key reused with a different request payload.",
+    "correlation_id": "9f1c2e7a-4b8d-4d6e-9a1b-3c5e7f8a9b0c",
+    "timestamp": "2026-12-16T06:00:04Z",
+    "data": null,
+    "errors": [
+      {
+        "field": "X-Idempotency-Key",
+        "reason": "Key c7a84e21-2f10-4c9a-9e21-88a12b34c56d was already used for a different payload."
+      }
+    ]
+  },
+  "eligibility_rejected_422": {
+    "success": false,
+    "status_code": 422,
+    "message": "Customer does not meet product eligibility requirements.",
+    "correlation_id": "9f1c2e7a-4b8d-4d6e-9a1b-3c5e7f8a9b0c",
+    "timestamp": "2026-12-16T06:00:05Z",
+    "data": null,
+    "errors": [
+      {
+        "field": "customer.monthly_income",
+        "reason": "Minimum monthly income for PERSONAL_CASH_LOAN is 5000000 IDR."
+      }
+    ]
+  },
+  "core_timeout_504": {
+    "success": false,
+    "status_code": 504,
+    "message": "Core Banking response timed out; transaction status inquiry required.",
+    "correlation_id": "9f1c2e7a-4b8d-4d6e-9a1b-3c5e7f8a9b0c",
+    "timestamp": "2026-12-16T06:01:30Z",
+    "data": null,
+    "errors": [
+      {
+        "field": "core_banking",
+        "reason": "Read timeout occurred while awaiting Core Banking confirmation."
+      }
+    ]
+  }
+}

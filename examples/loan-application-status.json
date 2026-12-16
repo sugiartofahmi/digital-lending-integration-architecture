@@ -1,0 +1,21 @@
+{
+  "response": {
+    "success": true,
+    "status_code": 200,
+    "message": "Loan application status retrieved.",
+    "correlation_id": "9f1c2e7a-4b8d-4d6e-9a1b-3c5e7f8a9b0c",
+    "timestamp": "2026-12-16T06:02:15Z",
+    "data": {
+      "application_id": "LN-20261216-000142",
+      "status": "DISBURSED",
+      "loan_account_number": "88001234567890",
+      "disbursement_reference": "CORE-DISB-20261216-7741",
+      "principal_amount": 10000000,
+      "tenor_months": 12,
+      "monthly_installment": 983333,
+      "currency": "IDR",
+      "submitted_at": "2026-12-16T06:00:00Z",
+      "disbursed_at": "2026-12-16T06:01:48Z"
+    }
+  }
+}

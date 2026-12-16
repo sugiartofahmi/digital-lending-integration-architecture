@@ -1,0 +1,26 @@
+{
+  "headers": {
+    "X-Correlation-ID": "9f1c2e7a-4b8d-4d6e-9a1b-3c5e7f8a9b0c",
+    "X-Timestamp": "2026-12-16T06:01:50Z",
+    "X-Signature": "b4e8701928374655a1b2c3d4e5f60718293a4b5c6d7e8f9012345678a3f9d2c1"
+  },
+  "request": {
+    "application_id": "LN-20261216-000142",
+    "transaction_reference_id": "c7a84e21-2f10-4c9a-9e21-88a12b34c56d",
+    "status": "DISBURSED",
+    "disbursement_reference": "CORE-DISB-20261216-7741",
+    "loan_account_number": "88001234567890",
+    "disbursed_at": "2026-12-16T06:01:48Z",
+    "failure_reason": null
+  },
+  "response": {
+    "success": true,
+    "status_code": 200,
+    "message": "Disbursement callback acknowledged.",
+    "correlation_id": "9f1c2e7a-4b8d-4d6e-9a1b-3c5e7f8a9b0c",
+    "timestamp": "2026-12-16T06:01:50Z",
+    "data": {
+      "acknowledged": true
+    }
+  }
+}

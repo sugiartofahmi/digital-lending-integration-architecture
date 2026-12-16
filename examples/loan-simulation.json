@@ -1,0 +1,24 @@
+{
+  "request": {
+    "product_code": "PERSONAL_CASH_LOAN",
+    "principal_amount": 10000000,
+    "tenor_months": 12
+  },
+  "response": {
+    "success": true,
+    "status_code": 200,
+    "message": "Loan simulation calculated successfully.",
+    "correlation_id": "9f1c2e7a-4b8d-4d6e-9a1b-3c5e7f8a9b0c",
+    "timestamp": "2026-12-16T05:55:10Z",
+    "data": {
+      "product_code": "PERSONAL_CASH_LOAN",
+      "currency": "IDR",
+      "principal_amount": 10000000,
+      "tenor_months": 12,
+      "monthly_interest_rate": 0.015,
+      "administration_fee": 250000,
+      "monthly_installment": 983333,
+      "total_repayment": 11800000
+    }
+  }
+}
