@@ -1,0 +1,753 @@
+openapi: 3.1.0
+info:
+  title: Digital Lending Integration API
+  version: 1.0.0
+  description: |
+    Contract-first OpenAPI 3.1.0 specification for digital lending client channels
+    integrating with backend domain services and Core Banking Systems via an SOA layer.
+  contact:
+    name: Mohammad Nurfahmi Sugiarto
+    email: sugiartofahmi@gmail.com
+
+servers:
+  - url: https://api.lending.example.com
+    description: Production API Gateway
+  - url: https://sandbox-api.lending.example.com
+    description: Sandbox API Gateway
+
+tags:
+  - name: Simulations
+    description: Synchronous loan installment and fee calculations
+  - name: Applications
+    description: Loan application intake and status tracking
+  - name: Disbursements
+    description: Asynchronous disbursement webhook notifications
+
+security:
+  - bearer_auth: []
+
+paths:
+  /api/v1/loans/simulations:
+    post:
+      tags:
+        - Simulations
+      summary: Calculate loan simulation
+      description: Calculates estimated monthly installment, interest, administration fee, and total repayment using cached product rules.
+      operationId: calculate_loan_simulation
+      parameters:
+        - $ref: "#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoanSimulationRequest"
+      responses:
+        "200":
+          description: Loan simulation calculated
+          headers:
+            X-Correlation-ID:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoanSimulationEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/loans/applications:
+    post:
+      tags:
+        - Applications
+      summary: Submit loan application
+      description: Validates customer and loan input, enforces idempotency, persists the application with a Transactional Outbox event, and queues asynchronous verification and disbursement.
+      operationId: submit_loan_application
+      security:
+        - bearer_auth: []
+          request_signature: []
+      parameters:
+        - $ref: "#/components/parameters/CorrelationIdHeader"
+        - $ref: "#/components/parameters/IdempotencyKeyHeader"
+        - $ref: "#/components/parameters/TimestampHeader"
+        - $ref: "#/components/parameters/SignatureHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoanApplicationRequest"
+      responses:
+        "202":
+          description: Loan application accepted for asynchronous processing
+          headers:
+            X-Correlation-ID:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoanApplicationAcceptedEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/IdempotencyConflict"
+        "422":
+          $ref: "#/components/responses/EligibilityRejected"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/loans/applications/{application_id}:
+    get:
+      tags:
+        - Applications
+      summary: Get loan application status
+      description: Retrieves the current lifecycle status and disbursement details for a submitted loan application.
+      operationId: get_loan_application_status
+      parameters:
+        - $ref: "#/components/parameters/CorrelationIdHeader"
+        - $ref: "#/components/parameters/ApplicationIdPath"
+      responses:
+        "200":
+          description: Loan application details retrieved
+          headers:
+            X-Correlation-ID:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoanApplicationStatusEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/loans/disbursements/callback:
+    post:
+      tags:
+        - Disbursements
+      summary: Receive disbursement status callback
+      description: Delivers asynchronous disbursement settlement or failure notifications to a registered client or partner webhook endpoint.
+      operationId: receive_disbursement_callback
+      security:
+        - request_signature: []
+      parameters:
+        - $ref: "#/components/parameters/CorrelationIdHeader"
+        - $ref: "#/components/parameters/TimestampHeader"
+        - $ref: "#/components/parameters/SignatureHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DisbursementCallbackRequest"
+      responses:
+        "200":
+          description: Disbursement callback acknowledged
+          headers:
+            X-Correlation-ID:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DisbursementCallbackAckEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+components:
+  securitySchemes:
+    bearer_auth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    request_signature:
+      type: apiKey
+      in: header
+      name: X-Signature
+
+  headers:
+    CorrelationId:
+      description: Request correlation identifier propagated across Gateway, services, queues, and Kibana logs.
+      schema:
+        type: string
+        format: uuid
+
+  parameters:
+    CorrelationIdHeader:
+      name: X-Correlation-ID
+      in: header
+      required: false
+      description: Optional client-supplied UUID v4 trace identifier. Generated by the API Gateway if omitted.
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKeyHeader:
+      name: X-Idempotency-Key
+      in: header
+      required: true
+      description: Client-generated UUID v4 enforcing 24-hour idempotency on loan application submission.
+      schema:
+        type: string
+        format: uuid
+    TimestampHeader:
+      name: X-Timestamp
+      in: header
+      required: true
+      description: ISO-8601 UTC timestamp validated within a plus-or-minus 5 minute anti-replay window.
+      schema:
+        type: string
+        format: date-time
+    SignatureHeader:
+      name: X-Signature
+      in: header
+      required: true
+      description: HMAC-SHA256 or RSA-SHA256 signature over HTTP method, path, X-Timestamp, and SHA-256 body hash.
+      schema:
+        type: string
+        minLength: 32
+    ApplicationIdPath:
+      name: application_id
+      in: path
+      required: true
+      description: Unique loan application identifier.
+      schema:
+        type: string
+        pattern: "^LN-[0-9]{8}-[0-9]{6}$"
+        examples:
+          - "LN-20261216-000142"
+
+  schemas:
+    EmploymentType:
+      type: string
+      enum:
+        - PERMANENT_EMPLOYEE
+        - CONTRACT_EMPLOYEE
+        - SELF_EMPLOYED
+        - CIVIL_SERVANT
+
+    LoanProductCode:
+      type: string
+      enum:
+        - PERSONAL_CASH_LOAN
+        - PAYDAY_LOAN
+        - WORKING_CAPITAL_LOAN
+
+    LoanPurpose:
+      type: string
+      enum:
+        - HOME_RENOVATION
+        - EDUCATION
+        - MEDICAL
+        - BUSINESS_CAPITAL
+        - OTHER
+
+    LoanApplicationStatus:
+      type: string
+      enum:
+        - SUBMITTED
+        - VERIFYING
+        - APPROVED
+        - REJECTED
+        - DISBURSEMENT_PENDING
+        - DISBURSED
+        - DISBURSEMENT_FAILED
+
+    CurrencyCode:
+      type: string
+      enum:
+        - IDR
+
+    LoanSimulationRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - product_code
+        - principal_amount
+        - tenor_months
+      properties:
+        product_code:
+          $ref: "#/components/schemas/LoanProductCode"
+        principal_amount:
+          type: integer
+          format: int64
+          minimum: 1000000
+          maximum: 500000000
+          examples:
+            - 10000000
+        tenor_months:
+          type: integer
+          minimum: 3
+          maximum: 36
+          examples:
+            - 12
+
+    LoanSimulationData:
+      type: object
+      additionalProperties: false
+      required:
+        - product_code
+        - currency
+        - principal_amount
+        - tenor_months
+        - monthly_interest_rate
+        - administration_fee
+        - monthly_installment
+        - total_repayment
+      properties:
+        product_code:
+          $ref: "#/components/schemas/LoanProductCode"
+        currency:
+          $ref: "#/components/schemas/CurrencyCode"
+        principal_amount:
+          type: integer
+          format: int64
+        tenor_months:
+          type: integer
+        monthly_interest_rate:
+          type: number
+          format: double
+        administration_fee:
+          type: integer
+          format: int64
+        monthly_installment:
+          type: integer
+          format: int64
+        total_repayment:
+          type: integer
+          format: int64
+
+    CustomerProfileInput:
+      type: object
+      additionalProperties: false
+      required:
+        - customer_id
+        - national_identity_number
+        - full_name
+        - phone_number
+        - monthly_income
+        - employment_type
+      properties:
+        customer_id:
+          type: string
+          minLength: 4
+          maxLength: 20
+          examples:
+            - "CUST-00928174"
+        national_identity_number:
+          type: string
+          pattern: "^[0-9]{16}$"
+          examples:
+            - "3273011508950001"
+        full_name:
+          type: string
+          minLength: 2
+          maxLength: 100
+          examples:
+            - "Budi Santoso"
+        phone_number:
+          type: string
+          pattern: "^\\+[1-9][0-9]{7,14}$"
+          examples:
+            - "+6281234567890"
+        monthly_income:
+          type: integer
+          format: int64
+          minimum: 1000000
+          examples:
+            - 12000000
+        employment_type:
+          $ref: "#/components/schemas/EmploymentType"
+
+    LoanSelectionInput:
+      type: object
+      additionalProperties: false
+      required:
+        - product_code
+        - principal_amount
+        - tenor_months
+        - purpose
+      properties:
+        product_code:
+          $ref: "#/components/schemas/LoanProductCode"
+        principal_amount:
+          type: integer
+          format: int64
+          minimum: 1000000
+          maximum: 500000000
+        tenor_months:
+          type: integer
+          minimum: 3
+          maximum: 36
+        purpose:
+          $ref: "#/components/schemas/LoanPurpose"
+
+    DisbursementDestinationInput:
+      type: object
+      additionalProperties: false
+      required:
+        - bank_code
+        - account_number
+        - account_holder_name
+      properties:
+        bank_code:
+          type: string
+          pattern: "^[0-9]{3}$"
+          examples:
+            - "008"
+        account_number:
+          type: string
+          pattern: "^[0-9]{8,20}$"
+          examples:
+            - "1370009876543"
+        account_holder_name:
+          type: string
+          minLength: 2
+          maxLength: 100
+          examples:
+            - "Budi Santoso"
+
+    LoanApplicationRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - customer
+        - loan
+        - disbursement
+      properties:
+        customer:
+          $ref: "#/components/schemas/CustomerProfileInput"
+        loan:
+          $ref: "#/components/schemas/LoanSelectionInput"
+        disbursement:
+          $ref: "#/components/schemas/DisbursementDestinationInput"
+
+    LoanApplicationAcceptedData:
+      type: object
+      additionalProperties: false
+      required:
+        - application_id
+        - status
+        - submitted_at
+      properties:
+        application_id:
+          type: string
+          pattern: "^LN-[0-9]{8}-[0-9]{6}$"
+        status:
+          $ref: "#/components/schemas/LoanApplicationStatus"
+        submitted_at:
+          type: string
+          format: date-time
+
+    LoanApplicationStatusData:
+      type: object
+      additionalProperties: false
+      required:
+        - application_id
+        - status
+        - principal_amount
+        - tenor_months
+        - monthly_installment
+        - currency
+        - submitted_at
+      properties:
+        application_id:
+          type: string
+          pattern: "^LN-[0-9]{8}-[0-9]{6}$"
+        status:
+          $ref: "#/components/schemas/LoanApplicationStatus"
+        loan_account_number:
+          type:
+            - string
+            - "null"
+        disbursement_reference:
+          type:
+            - string
+            - "null"
+        principal_amount:
+          type: integer
+          format: int64
+        tenor_months:
+          type: integer
+        monthly_installment:
+          type: integer
+          format: int64
+        currency:
+          $ref: "#/components/schemas/CurrencyCode"
+        submitted_at:
+          type: string
+          format: date-time
+        disbursed_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+
+    DisbursementCallbackRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - application_id
+        - transaction_reference_id
+        - status
+      properties:
+        application_id:
+          type: string
+          pattern: "^LN-[0-9]{8}-[0-9]{6}$"
+        transaction_reference_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - DISBURSED
+            - DISBURSEMENT_FAILED
+        disbursement_reference:
+          type:
+            - string
+            - "null"
+        loan_account_number:
+          type:
+            - string
+            - "null"
+        disbursed_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        failure_reason:
+          type:
+            - string
+            - "null"
+
+    DisbursementCallbackAckData:
+      type: object
+      additionalProperties: false
+      required:
+        - acknowledged
+      properties:
+        acknowledged:
+          type: boolean
+
+    LoanSimulationEnvelope:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - status_code
+        - message
+        - correlation_id
+        - timestamp
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        status_code:
+          type: integer
+          const: 200
+        message:
+          type: string
+        correlation_id:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+        data:
+          $ref: "#/components/schemas/LoanSimulationData"
+
+    LoanApplicationAcceptedEnvelope:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - status_code
+        - message
+        - correlation_id
+        - timestamp
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        status_code:
+          type: integer
+          const: 202
+        message:
+          type: string
+        correlation_id:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+        data:
+          $ref: "#/components/schemas/LoanApplicationAcceptedData"
+
+    LoanApplicationStatusEnvelope:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - status_code
+        - message
+        - correlation_id
+        - timestamp
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        status_code:
+          type: integer
+          const: 200
+        message:
+          type: string
+        correlation_id:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+        data:
+          $ref: "#/components/schemas/LoanApplicationStatusData"
+
+    DisbursementCallbackAckEnvelope:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - status_code
+        - message
+        - correlation_id
+        - timestamp
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        status_code:
+          type: integer
+          const: 200
+        message:
+          type: string
+        correlation_id:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+        data:
+          $ref: "#/components/schemas/DisbursementCallbackAckData"
+
+    ErrorDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - field
+        - reason
+      properties:
+        field:
+          type: string
+        reason:
+          type: string
+
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - status_code
+        - message
+        - correlation_id
+        - timestamp
+        - data
+        - errors
+      properties:
+        success:
+          type: boolean
+          const: false
+        status_code:
+          type: integer
+        message:
+          type: string
+        correlation_id:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+        data:
+          type: "null"
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ErrorDetail"
+
+  responses:
+    BadRequest:
+      description: Request validation failed
+      headers:
+        X-Correlation-ID:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthorized:
+      description: Missing, expired, or invalid JWT or request signature
+      headers:
+        X-Correlation-ID:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Requested resource was not found
+      headers:
+        X-Correlation-ID:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    IdempotencyConflict:
+      description: Idempotency key reused with a different request payload
+      headers:
+        X-Correlation-ID:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    EligibilityRejected:
+      description: Business rule or customer eligibility check rejected
+      headers:
+        X-Correlation-ID:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    TooManyRequests:
+      description: Rate limit exceeded
+      headers:
+        X-Correlation-ID:
+          $ref: "#/components/headers/CorrelationId"
+        Retry-After:
+          description: Seconds to wait before retrying
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
